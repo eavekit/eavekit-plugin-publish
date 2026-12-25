@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createExample, examplePlugin } from './index.js'
+import { createQueue, publishPlugin } from './index.js'
 
 test('报名字、版本和菜单', () => {
-  assert.deepEqual(examplePlugin({ menus: [{ path: '/example' }] }), { name: 'example', protocol: '0.1', requires: [], menus: [{ path: '/example' }] })
+  assert.deepEqual(publishPlugin(), { name: 'publish', protocol: '0.1', requires: [], menus: [] })
 })
-test('写的内容会转义', async () => {
-  const asked = [], host = { api: { get: async () => ({ rows: [1] }), post: async path => asked.push(path) } }
-  const it = createExample(host)
-  await it.add('a&b')
-  assert.deepEqual([await it.list(), asked], [[1], ['/example?text=a%26b']])
+
+test('发空了说一声；做完一件事重新取一遍', async () => {
+  let done = 0
+  const posted = [], rounds = [[{ id: 1, state: 'going', error: '' }], []]
+  const api = { get: async () => ({ items: rounds.shift() }), post: async (path, body) => posted.push([path, body]) }
+  const queue = createQueue({ api }, { sent: () => done++ })
+  await queue.load()
+  assert.equal(done, 0)
+  await queue.force(1, { seen: 'x' })
+  queue.stop()
+  assert.deepEqual(posted, [['/admin/publishing/1/force', { seen: 'x' }]])
+  assert.equal(done, 1)
 })

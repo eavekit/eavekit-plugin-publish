@@ -1,0 +1,51 @@
+"""发布：点发布先排队，后台再提交到 GitHub。给写作提供能力 content。声明和接线放这里。"""
+
+from eavekit import Permission, Plugin, Setting, Task
+
+from .api import build
+from .outbox import Outbox
+from .store import Base
+
+
+class Publish(Plugin):
+    name = "publish"
+    title = "发布"
+    protocol = "0.1"
+    version = "0.1.0"
+    needs = ("vault",)
+    provides = ("content",)
+    metadata = Base.metadata
+    permissions = (Permission("publish:manage", "看和处理发布队列", "写作"),)
+    settings = (
+        Setting("publish_repo", "网站仓库", "", "写成 名字/仓库，空着就不发"),
+        Setting("publish_branch", "提交到哪个分支", "", "必须写明"),
+        Setting("publish_app", "GitHub App 的编号", ""),
+        Setting("publish_key", "GitHub App 的私钥", "", "站点要当成秘密保存，不要显示出来"),
+        Setting("publish_author", "提交的作者", "", "写成 名字 <邮箱>，空着就是 App 自己"),
+        Setting("publish_paths", "要读哪些文件", "content/posts/*.md, data/*.yml", "逗号隔开，星号不跨文件夹"),
+        Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "一般不用改"),
+    )
+    tasks = (Task("发布到 GitHub", "send", 1),)
+    emits = ("publish.returned", "publish.queued")
+    slots = {"monitor.checks": "troubles"}
+    after = {"publish.queued": "send"}
+
+    def setup(self, kit):
+        self.kit, self.outbox = kit, Outbox(kit)
+        kit.provide("content", self.outbox)
+
+    def start(self):
+        self.outbox.stopped = False
+
+    def stop(self):
+        self.outbox.stopped = True  # 正在发的那件发完就停，剩下的留在队列里
+
+    def send(self, db):
+        self.kit.host.release(db)  # 连 GitHub 可能很慢，先把数据库连接还掉
+        self.outbox.run()
+
+    def troubles(self, db):
+        return self.outbox.troubles(db)
+
+    def routers(self):
+        return [build(self.kit, self.outbox)]
