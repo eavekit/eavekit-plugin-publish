@@ -10,6 +10,7 @@ from pathlib import Path
 from eavekit import Kit, check
 
 from eavekit_publish import Publish
+from eavekit_publish.diff import diff
 
 ROOT = Path(__file__).parent.parent
 
@@ -65,3 +66,26 @@ def test_upgrade_twice_and_stop_twice(kit, site):
     kit.start()
     again = Kit(site, kit.plugins, replace=kit.replace)
     assert again.pending() == []
+
+
+def test_diff_hides_every_way_to_write_a_password():
+    for a, b in [
+        ("Password: 秘密一", "Password: 秘密二"), ('"password " : 秘密一', "password: '秘密二'"), ("password:\n  - 秘密一", "password:\n- 秘密二"),
+        ("password: |\n  秘密一\n\n  秘密三", "password: x"),
+        ("&k password: 秘密一", "? password\n: 秘密二"), ("{ title: 甲, password: 秘密一 }", "{ title: 甲, password: 秘密二 }"),
+    ]:
+        lines = diff(f"title: 甲\n{a}\ntags: 乙\n", f"title: 甲\n{b}\ntags: 丙\n")
+        assert "秘密" not in str(lines) and ["a", "tags: 丙"] in lines and ["d", "tags: 乙"] in lines
+
+
+def test_diff_hides_all_of_them():
+    """写作、明瓦、自动上线脚本都跑同一份写法。"""
+    for text in (h["text"].replace("不能外传", "") for h in json.loads((Path(__file__).parent / "heads.json").read_text("utf-8"))):
+        for a, b in ((text, text.replace("秘密", "秘密改")), (text, text.replace("tags: 乙", "tags: 丙")), (text, ""), ("", text)):
+            assert "秘密" not in str(diff(a, b)), text
+
+
+def test_diff_leaves_the_body_alone():
+    old = "---\ntitle: 甲\n---\n正文\n"
+    lines = diff(old, old + "\npassword:\n\n- 又一行\n")
+    assert ["a", "password:"] in lines and ["a", "- 又一行"] in lines
