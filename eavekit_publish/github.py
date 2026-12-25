@@ -47,7 +47,7 @@ class GitHub:
             raise Trouble("GitHub App 的私钥要是 RSA 的")
         name, mail = parseaddr(author)
         self.author = {"author": {"name": name, "email": mail}} if name and mail else {}
-        self._kept, self._until = "", 0.0
+        self._kept: dict[str, tuple[str, float]] = {}  # 能写的和只能读的各一个：{权限: (令牌, 到什么时候)}
 
     # ---------- 连接和令牌 ----------
     def _call(self, method: str, path: str, body: dict | None = None, bearer: str = "") -> dict:
@@ -60,21 +60,22 @@ class GitHub:
         except urllib.error.HTTPError as e:
             e.close()
             if e.code == 401:
-                self._until = 0
+                self._kept.clear()
             raise Trouble(SAYS.get(e.code, f"GitHub 回了 {e.code}"), e.code) from None
         except (OSError, ValueError) as e:  # 连不上、超时、回到一半断了
             raise Trouble("连不上 GitHub") from e
 
-    def _token(self) -> str:
-        if self._until < time.time() + 300:
+    def _token(self, may: str = "write") -> str:
+        kept, until = self._kept.get(may, ("", 0))
+        if until < time.time() + 300:
             now = int(time.time())
             head = ".".join(_b64(json.dumps(x).encode()) for x in ({"alg": "RS256", "typ": "JWT"}, {"iat": now - 60, "exp": now + 540, "iss": self.app_id}))
             me = f"{head}.{_b64(self.key.sign(head.encode(), padding.PKCS1v15(), hashes.SHA256()))}"
             place = self._call("GET", f"/repos/{self.repo}/installation", bearer=me)["id"]
-            only = {"repositories": [self.repo.split("/")[1]], "permissions": {"contents": "write"}}
-            self._kept = self._call("POST", f"/app/installations/{place}/access_tokens", only, me)["token"]
-            self._until = now + 3600
-        return self._kept
+            only = {"repositories": [self.repo.split("/")[1]], "permissions": {"contents": may}}
+            kept = self._call("POST", f"/app/installations/{place}/access_tokens", only, me)["token"]
+            self._kept[may] = kept, now + 3600
+        return kept
 
     def _repo(self, method: str, path: str, body: dict | None = None) -> dict:
         return self._call(method, f"/repos/{self.repo}{path}", body)
@@ -112,8 +113,8 @@ class GitHub:
         return self._repo(method, path, body)
 
     def token(self) -> str:
-        """至少还能用 5 分钟。"""
-        return self._token()
+        """给别的插件用的，只能读，至少还能用 5 分钟。"""
+        return self._token("read")
 
     # ---------- 写 ----------
     def commit(self, parent: str, files: dict[str, bytes | None], message: str) -> str:

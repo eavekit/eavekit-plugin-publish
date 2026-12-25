@@ -435,7 +435,10 @@ def test_upgraded_copy_lists_files(desk):
 def test_others_can_read_the_same_repo(desk):
     door = desk.kit.service("github")
     assert (door.repo, door.branch, door.api) == (desk.site.stored["publish_repo"], desk.site.stored["publish_branch"], desk.hub.api)
-    assert door.token() == "ghs_fake"
+    assert door.token() == "ghs_read"  # 交出去的只能读，自己发布用的另有一个
+    with pytest.raises(Trouble) as e:
+        desk.box.github._call("POST", f"/repos/{door.repo}/git/blobs", {"content": ""}, door.token())
+    assert e.value.status == 403
     assert door.call("GET", f"/git/commits/{desk.hub.refs[door.branch]}")["tree"]
     with pytest.raises(Trouble) as e:
         door.call("GET", "/releases?per_page=10")

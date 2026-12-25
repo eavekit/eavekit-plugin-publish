@@ -107,10 +107,13 @@ class Talk(BaseHTTPRequestHandler):
             assert who["iss"] == APP and who["iat"] <= time.time() < who["exp"] <= time.time() + 600
             if self.command == "GET":
                 return self.say(200, {"id": 7})
-            assert body == {"repositories": ["site"], "permissions": {"contents": "write"}}
-            return self.say(201, {"token": "ghs_fake"})
-        if bearer != "ghs_fake":
+            may = body["permissions"]["contents"]
+            assert body == {"repositories": ["site"], "permissions": {"contents": may}}
+            return self.say(201, {"token": f"ghs_{may}"})
+        if bearer not in ("ghs_write", "ghs_read"):
             return self.say(401, {})
+        if self.command != "GET" and bearer != "ghs_write":
+            return self.say(403, {})
         from urllib.parse import unquote
         what = unquote(path).removeprefix(f"/repos/{REPO}")
         if self.command == "GET" and what == f"/git/ref/heads/{BRANCH}":
