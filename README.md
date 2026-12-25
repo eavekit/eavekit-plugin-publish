@@ -29,6 +29,8 @@ kit = Kit(Site(), [Writing(), Publish()])
 2. 填 `publish_repo`、`publish_branch`、`publish_app`、`publish_key`，四样缺一样都不发，填好马上生效。
 3. 在后台试连一次，哪里不对会直说。
 
+页面用现成的：`import publish from 'eavekit-publish-web/page.js'`，把 `publish(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。
+
 要协议 0.1，SQLite 或 PostgreSQL 都行，不用参数。
 
 `publish_repo` 空着就是关掉，写作改用本机文件夹。换仓库之前先等队列发完，不然排着的会发到新仓库去。
@@ -36,6 +38,13 @@ kit = Kit(Site(), [Writing(), Publish()])
 不要它：先等队列发完，从清单里去掉，重启。
 
 ## 依赖
+
+- 要一起装：[安全防护](https://github.com/eavekit/eavekit-plugin-safety) 0.1.x。站点自己给 `vault` 的，在 `site.toml` 里写明替代，不然启动时报错，报错里有写法：
+
+```toml
+[replace]
+"eavekit/eavekit-plugin-safety" = "site"
+```
 
 - 必须有的：能力 `vault`，由站点或别的插件提供。`seal(用途, 文字)` 封起来，`open(用途, 密文)` 打开，打不开抛 `ValueError`。用途是 `publish.file`。
 - 给别人用的：能力 `content`，写作插件用它。
@@ -110,6 +119,10 @@ kit = Kit(Site(), [Writing(), Publish()])
 没发出去的留在表里，重新装上会接着发。不再要了，先等队列发完，再删这五张表，仓库里的文章不受影响。
 
 ## 升级记录
+
+### 0.2.3
+
+后台有现成的发布页，装了插件管理的站点，装上就有。要框架 0.1.10。自己给 `vault` 的站点，升级时在 `site.toml` 加上“依赖”里写的替代。没有升级步骤，能直接退回 0.2.2。
 
 ### 0.2.2
 
