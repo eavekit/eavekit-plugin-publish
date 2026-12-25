@@ -77,8 +77,8 @@ class GitHub:
             self._kept[may] = kept, now + 3600
         return kept
 
-    def _repo(self, method: str, path: str, body: dict | None = None) -> dict:
-        return self._call(method, f"/repos/{self.repo}{path}", body)
+    def _repo(self, method: str, path: str, body: dict | None = None, may: str = "write") -> dict:
+        return self._call(method, f"/repos/{self.repo}{path}", body, self._token(may))
 
     # ---------- 读 ----------
     def head(self) -> str:
@@ -109,8 +109,8 @@ class GitHub:
             raise
 
     def call(self, method: str, path: str, body: dict | None = None) -> dict | list:
-        """给别的插件用的。"""
-        return self._repo(method, path, body)
+        """给别的插件用的，只能读。要写用能力 content，有队列，也留记录。"""
+        return self._repo(method, path, body, "read")
 
     def token(self) -> str:
         """给别的插件用的，只能读，至少还能用 5 分钟。"""

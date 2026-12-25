@@ -11,19 +11,19 @@ class Publish(Plugin):
     name = "publish"
     title = "发布"
     protocol = "0.1"
-    version = "0.2.1"
+    version = "0.2.2"
     needs = ("vault",)
     provides = ("content", "github")
     metadata = Base.metadata
     permissions = (Permission("publish:manage", "看和处理发布队列", "写作"),)
     settings = (
-        Setting("publish_repo", "网站仓库", "", "写成 名字/仓库，空着就不发"),
-        Setting("publish_branch", "提交到哪个分支", "", "必须写明"),
-        Setting("publish_app", "GitHub App 的编号", ""),
-        Setting("publish_key", "GitHub App 的私钥", "", "站点要当成秘密保存，不要显示出来"),
+        Setting("publish_repo", "网站仓库", "", "写成 名字/仓库，空着就不发", careful=True),
+        Setting("publish_branch", "提交到哪个分支", "", "必须写明", careful=True),
+        Setting("publish_app", "GitHub App 的编号", "", careful=True),
+        Setting("publish_key", "GitHub App 的私钥", "", "站点要当成秘密保存，不要显示出来", secret=True, careful=True),
         Setting("publish_author", "提交的作者", "", "写成 名字 <邮箱>，空着就是 App 自己"),
         Setting("publish_paths", "要读哪些文件", "content/posts/*.md, content/pages/*.md, data/*.yml", "逗号隔开，星号不跨文件夹"),
-        Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "一般不用改"),
+        Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "一般不用改", careful=True),
     )
     tasks = (Task("发布到 GitHub", "send", 1),)
     emits = ("publish.returned", "publish.queued")
