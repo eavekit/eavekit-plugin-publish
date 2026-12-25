@@ -1,6 +1,6 @@
 {
   "name": "eavekit-publish-web",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,7 +16,7 @@
   ],
   "peerDependencies": {
     "vue": "^3.5.0",
-    "eavekit-web": "^0.1.0"
+    "eavekit-web": "^0.1.23"
   },
   "scripts": {
     "test": "node --test"

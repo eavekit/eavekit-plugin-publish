@@ -1,5 +1,7 @@
 // 发布队列的逻辑：没发完就隔几秒看一次。页面由站点写
-export const publishPlugin = ({ menus = [] } = {}) => ({ name: 'publish', protocol: '0.1', requires: [], menus })
+import { definePlugin } from 'eavekit-web'
+
+export const publishPlugin = ({ blocks = [] } = {}) => definePlugin({ name: 'publish', protocol: '0.1', blocks })
 
 // 用 Vue 的站点把 reactive 传进来，s 变了页面就跟着变。sent() 在队列发空时调
 export const createQueue = ({ api }, { reactive = x => x, sent = () => {} } = {}) => {

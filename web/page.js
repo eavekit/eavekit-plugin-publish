@@ -1,10 +1,10 @@
 // 现成的发布页，在后台安装时由插件管理加载。站点也可以不用它，照 index.js 自己写
 import { h, reactive } from 'vue'
-import { definePlugin } from 'eavekit-web'
 import { createQueue, publishPlugin } from './index.js'
-import { ago, changes, page, stamp } from './parts.js'
+import { ago, changes, inZone, page, stamp } from './parts.js'
 
 export const createPage = host => {
+  inZone(host)
   let past = () => {}
   const queue = createQueue(host, { reactive, sent: () => past() })
   const load = async ({ s }) => { past = async () => { s.sent = await queue.history().catch(() => s.sent) }; await Promise.all([queue.load(), past()]) }
@@ -35,4 +35,4 @@ export const createPage = host => {
   })
 }
 
-export default host => definePlugin(publishPlugin({ menus: [{ path: '/publishing', title: '发布', component: createPage(host) }] }))
+export default host => publishPlugin({ blocks: [{ id: 'all', path: '/publishing', title: '发布', component: createPage(host), fits: ['page'] }] })
