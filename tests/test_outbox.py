@@ -423,7 +423,7 @@ def test_picture_changed_or_gone_meanwhile(desk):
 def test_upgraded_copy_lists_files(desk):
     """从 0.1.0 升上来：副本是全的，但还没记过文件名，同步一次就有，文章不重新下载。"""
     with desk.site.session() as db:
-        db.get(Copy, "").sealed = desk.site.setting("publish_paths", "content/posts/*.md, content/pages/*.md, data/*.yml")
+        db.get(Copy, "").sealed = desk.site.setting("publish_paths", "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*")
         db.commit()
     with pytest.raises(Refuse, match="还没从"):
         listing(desk)

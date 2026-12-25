@@ -80,7 +80,7 @@ kit = Kit(Site(), [Writing(), Publish()])
 | `publish_app` | GitHub App 的编号 | 空 | |
 | `publish_key` | GitHub App 的私钥 | 空 | 站点要当成秘密保存，不要显示出来 |
 | `publish_author` | 提交的作者 | 空 | 写成 `名字 <邮箱>`，空着就是 App 自己 |
-| `publish_paths` | 要读哪些文件 | `content/posts/*.md, content/pages/*.md, data/*.yml` | 逗号隔开，星号不跨文件夹，要包含写作用到的 |
+| `publish_paths` | 要读哪些文件 | `content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*` | 逗号隔开，星号不跨文件夹，要包含写作用到的。最后一样是收款码这类表单里的图，换之前要对照旧的 |
 | `publish_api` | GitHub 的接口地址 | `https://api.github.com` | 一般不用改 |
 
 ## 权限
@@ -119,6 +119,10 @@ kit = Kit(Site(), [Writing(), Publish()])
 没发出去的留在表里，重新装上会接着发。不再要了，先等队列发完，再删这五张表，仓库里的文章不受影响。
 
 ## 升级记录
+
+### 0.2.4
+
+默认多读 `public/assets/image/posts/form/` 里的图，写作 0.2.8 换收款码时才能把旧的摆出来对照。自己写过 `publish_paths` 的，加上 `public/assets/image/posts/form/*`。升级后会重读一遍仓库，没变的不再下载。没有升级步骤，能直接退回 0.2.3。
 
 ### 0.2.3
 
