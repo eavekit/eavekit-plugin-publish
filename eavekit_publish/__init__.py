@@ -10,8 +10,9 @@ from .store import Base
 class Publish(Plugin):
     name = "publish"
     title = "发布"
+    tags = ("内容", "网站")
     protocol = "0.1"
-    version = "0.2.4"
+    version = "0.2.5"
     project = "eavekit/eavekit-plugin-publish"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     needs = ("vault",)

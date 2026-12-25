@@ -120,6 +120,10 @@ kit = Kit(Site(), [Writing(), Publish()])
 
 ## 升级记录
 
+### 0.2.5
+
+写上了标签，简介换成好懂的一句，插件管理 0.3.2 起看得到。功能没变，没有升级步骤，能直接退回 0.2.4。
+
 ### 0.2.4
 
 默认多读 `public/assets/image/posts/form/` 里的图，写作 0.2.8 换收款码时才能把旧的摆出来对照。自己写过 `publish_paths` 的，加上 `public/assets/image/posts/form/*`。升级后会重读一遍仓库，没变的不再下载。没有升级步骤，能直接退回 0.2.3。
