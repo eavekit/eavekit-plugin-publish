@@ -18,3 +18,21 @@ test('发空了说一声；做完一件事重新取一遍', async () => {
   assert.deepEqual(posted, [['/admin/publishing/1/force', { seen: 'x' }]])
   assert.equal(done, 1)
 })
+
+test('改什么时候发，定了时间的不盯着', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let asked = 0
+  const sent = [], api = { get: async () => { asked++; return { items: [{ id: 1, state: 'later', at: 5, error: '' }] } }, post: async (...x) => { sent.push(x) } }
+  const queue = createQueue({ api })
+  await queue.when(1, { at: null })
+  assert.deepEqual(sent, [['/admin/publishing/1/when', { at: null }]])
+  t.mock.timers.tick(19000)
+  assert.equal(asked, 1)
+  queue.stop()
+})
+
+test('试连接，看发出去的', async () => {
+  const queue = createQueue({ api: { get: async path => ({ items: [path] }), post: async path => path } })
+  assert.equal(await queue.check(), '/admin/publishing/check')
+  assert.deepEqual(await queue.history(), ['/admin/publishing/sent'])
+})

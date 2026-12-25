@@ -118,7 +118,7 @@ class Talk(BaseHTTPRequestHandler):
         if self.command == "GET" and (hit := re.fullmatch(r"/git/(trees|blobs|commits)/(\w+)", what)):
             kind, key = hit.groups()
             if kind == "trees":
-                files = [{"path": p, "type": "blob", "sha": s} for p, s in hub.trees[hub.commits[key]["tree"]].items()]
+                files = [{"path": p, "type": "blob", "sha": s, "size": len(hub.blobs[s])} for p, s in hub.trees[hub.commits[key]["tree"]].items()]
                 return self.say(200, {"truncated": False, "tree": [{"path": "content", "type": "tree", "sha": "x"}, *files]})
             if kind == "blobs":
                 return self.say(200, {"content": base64.encodebytes(hub.blobs[key]).decode()})
@@ -131,8 +131,11 @@ class Talk(BaseHTTPRequestHandler):
         if self.command == "POST" and what == "/git/blobs":
             return self.say(201, {"sha": hub.blob(base64.b64decode(body["content"]))})
         if self.command == "POST" and what == "/git/trees":
-            assert all(t["mode"] == "100644" and t["type"] == "blob" and t["sha"] in hub.blobs for t in body["tree"])
-            return self.say(201, {"sha": hub.tree({**hub.trees[body["base_tree"]], **{t["path"]: t["sha"] for t in body["tree"]}})})
+            assert all(t["mode"] == "100644" and t["type"] == "blob" and (t["sha"] is None or t["sha"] in hub.blobs) for t in body["tree"])
+            files = {**hub.trees[body["base_tree"]], **{t["path"]: t["sha"] for t in body["tree"]}}
+            if any(t["sha"] is None and t["path"] not in hub.trees[body["base_tree"]] for t in body["tree"]):  # 删没有的文件，GitHub 不收
+                return self.say(422, {})
+            return self.say(201, {"sha": hub.tree({p: s for p, s in files.items() if s})})
         if self.command == "POST" and what == "/git/commits":
             return self.say(201, {"sha": hub.commit(body["tree"], body["parents"], message=body["message"], author=body.get("author"))})
         if self.command == "PATCH" and what == f"/git/refs/heads/{BRANCH}":

@@ -1,5 +1,7 @@
 """发布到 GitHub 的队列。对面是假的 GitHub，断线、丢回应、别人抢先提交都演一遍。"""
 import base64
+import threading
+import time
 
 import pytest
 from cryptography.hazmat.primitives import serialization as pem
@@ -8,18 +10,27 @@ from eavekit import Refuse
 from fakehub import KEY, FakeHub
 from sqlalchemy import select, update
 
-from eavekit_publish.outbox import version
-from eavekit_publish.store import Copy, Job, JobFile
+from eavekit_publish.github import Trouble
+from eavekit_publish.outbox import Changed, version
+from eavekit_publish.store import Copy, Job, JobFile, Sent, now_ms
 
-POST, LINKS = "content/posts/建站公告.md", "data/links.yml"
+POST, LINKS, PIC = "content/posts/建站公告.md", "data/links.yml", "public/assets/p1/a.png"
 OPEN = "---\ntitle: 建站公告\n---\n正文\n".encode()
 
 
 @pytest.fixture
 def hub():
-    with FakeHub({POST: OPEN, LINKS: b"- name: a\n", "public/big.bin": b"\xff\xfe", "content/about.md": b"x"}) as it:
+    with FakeHub({POST: OPEN, LINKS: b"- name: a\n", "public/big.bin": b"\xff\xfe", PIC: b"\x89PNG", "content/about.md": b"x"}) as it:
         yield it
         it.shutdown()
+
+
+def soon(what):
+    """等另一个线程做完，最多 10 秒。"""
+    end = time.monotonic() + 10
+    while not what():
+        assert time.monotonic() < end, "一直没做完"
+        time.sleep(.02)
 
 
 class Desk:
@@ -97,7 +108,41 @@ def test_sent_right_after_commit(kit, site, client, hub):
     desk.box.run()
     desk.write("马上")
     kit.settle()
-    assert hub.file(POST) == "马上".encode() and desk.queue() == []
+    soon(lambda: desk.queue() == [])
+    assert hub.file(POST) == "马上".encode()
+
+
+def test_slow_github_does_not_hold_others(kit, site, client, hub):
+    """GitHub 一直不回话，提交后的事件也马上做完，关闭服务也不用一直等。"""
+    site.stored |= hub.settings()
+    desk = Desk(kit, site, client, hub)
+    desk.box.run()
+    go, real = threading.Event(), desk.box.github.head
+    desk.box.github.head = lambda: go.wait(30) and real()
+    began = time.monotonic()
+    desk.write("等着")
+    kit.settle()
+    assert time.monotonic() - began < 1 and desk.queue()[0]["state"] in ("wait", "going")
+    threading.Timer(.2, go.set).start()
+    kit.stop()
+    assert time.monotonic() - began < 5
+    kit.start()
+    desk.later()
+    soon(lambda: desk.queue() == [])
+    assert desk.said() == ["改了", "开头"]
+
+
+def test_stopped_and_started_again(kit, site, client, hub):
+    """停了再开还会马上发，也不会多出线程。"""
+    site.stored |= hub.settings()
+    desk = Desk(kit, site, client, hub)
+    desk.box.run()
+    for _ in range(3):
+        kit.stop()
+        kit.start()
+    desk.write("又开了")
+    soon(lambda: desk.queue() == [])
+    assert sum(t.name == "eavekit-publish" for t in threading.enumerate()) == 1
 
 
 def test_many_files_in_one_commit(desk):
@@ -246,3 +291,155 @@ def test_new_paths_count_at_once(desk):
     desk.site.stored["publish_paths"] = "content/*.md"
     desk.box.run()
     assert desk.read("content/about.md") == b"x" and desk.read(POST) is None
+
+
+def test_remembers_what_went_out(desk):
+    desk.write("一", message="第一次")
+    desk.write("二", message="第二次")
+    desk.box.run()
+    got = desk.client.get("/admin/publishing/sent").json()["items"]
+    assert [x["title"] for x in got] == ["第二次", "第一次"] and got[0]["commit"] == desk.hub.refs[desk.hub.settings()["publish_branch"]]
+    assert got[0]["post"] == "p1" and got[0]["url"] == ""  # 不是 github.com，没有能点开的页面
+    desk.site.stored["publish_api"] = "https://api.github.com"
+    assert desk.client.get("/admin/publishing/sent").json()["items"][0]["url"].startswith("https://github.com/me/site/commit/")
+
+
+def test_old_records_go(desk, monkeypatch):
+    monkeypatch.setattr("eavekit_publish.outbox.KEEP", 2)
+    for i in range(4):
+        desk.write(str(i), message=str(i))
+        desk.box.run()
+    with desk.site.session() as db:
+        assert db.scalars(select(Sent.title).order_by(Sent.id)).all() == ["2", "3"]
+
+
+def test_check_the_connection(desk):
+    check = lambda: desk.client.post("/admin/publishing/check")
+    assert check().json() == {"head": desk.hub.refs[desk.hub.settings()["publish_branch"]], "files": 2}
+    desk.hub.down = True
+    assert check().status_code == 502 and check().json()["detail"] == "连不上 GitHub"
+    desk.site.stored["publish_branch"] = ""
+    assert "都填上" in check().json()["detail"]
+    desk.site.stored["publish_repo"] = ""
+    assert check().status_code == 422
+
+
+@pytest.mark.parametrize("can,status", [(None, 401), ("", 403)])
+def test_who_may(desk, can, status):
+    del desk.client.headers["x-can"]
+    head = {} if can is None else {"x-can": can}
+    assert {desk.client.get(f"/admin/publishing{x}", headers=head).status_code for x in ("", "/sent", "/1")} == {status}
+    assert desk.client.post("/admin/publishing/check", headers=head).status_code == status
+
+
+def test_timed(desk):
+    """没到点不发，能看能改能取消，到点自己发。"""
+    def write(at):
+        with desk.site.session() as db:
+            desk.box.write(db, {POST: "定时".encode()}, {POST: version(desk.box.read(db, POST))}, "定时的", "p1", at=at)
+            db.commit()
+    for bad in (now_ms() - 1, now_ms() + 400 * 86_400_000):
+        with pytest.raises(Refuse, match="一年以内"):
+            write(bad)
+    write(at := now_ms() + 3_600_000)
+    desk.box.run()
+    (job,) = desk.queue()
+    assert job["state"] == "later" and job["at"] == at and desk.said() == ["开头"]
+    desk.write("后写的")  # 同一篇，要等前面那件
+    assert [j["behind"] for j in desk.queue()] == [None, job["id"]]
+    assert desk.client.post(f"/admin/publishing/{desk.queue()[1]['id']}/drop").status_code == 200
+    url = f"/admin/publishing/{job['id']}/when"
+    assert desk.client.post(url, json={"at": 5}).status_code == 422
+    assert desk.client.post(url, json={"at": at + 1000}).status_code == 200 and desk.queue()[0]["at"] == at + 1000
+    with desk.site.session() as db:  # 时间到了
+        db.execute(update(Job).values(at=now_ms() - 1, after=now_ms() - 1))
+        db.commit()
+    desk.box.run()
+    assert desk.queue() == [] and desk.hub.file(POST) == "定时".encode()
+
+
+def test_timed_now_or_clash(desk):
+    def write():
+        with desk.site.session() as db:
+            desk.box.write(db, {POST: b"later"}, {POST: version(desk.box.read(db, POST))}, "定时的", "p1", at=now_ms() + 3_600_000)
+            db.commit()
+        return desk.queue()[0]["id"]
+    assert desk.client.post(f"/admin/publishing/{write()}/when", json={"at": None}).status_code == 200
+    desk.box.run()
+    assert desk.hub.file(POST) == b"later"
+    jid = write()
+    desk.hub.push({POST: "电脑上改的".encode()})
+    desk.later()
+    assert desk.queue()[0]["state"] == "clash" and desk.hub.file(POST) == "电脑上改的".encode()
+    assert desk.client.post(f"/admin/publishing/{jid}/when", json={"at": None}).status_code == 409
+
+
+def listing(desk, folder="public/assets"):
+    with desk.site.session() as db:
+        return desk.box.listing(db, folder)
+
+
+def swap(desk, content, seen=None):
+    seen = seen or listing(desk)[PIC]["version"]
+    with desk.site.session() as db:
+        desk.box.write(db, {PIC: content}, {PIC: seen}, "换图")
+        db.commit()
+
+
+def test_pictures_without_reading_them(desk):
+    old = listing(desk)[PIC]
+    assert old["size"] == 4 and not old["waiting"] and not [c for c in desk.hub.calls if desk.hub.blob(b"\x89PNG") in c]
+    swap(desk, b"new one")
+    assert listing(desk)[PIC]["waiting"] and listing(desk)[PIC]["size"] == 7
+    with pytest.raises(Changed):
+        swap(desk, b"x", old["version"])
+    swap(desk, None)  # 换了又删，都排着
+    assert listing(desk) == {}
+    assert [p["lines"] for p in desk.client.get(f"/admin/publishing/{desk.queue()[0]['id']}").json()["parts"]] == [[["d", "4 字节"], ["a", "7 字节"]]]
+    desk.box.run()
+    assert desk.queue() == [] and desk.hub.file(PIC) is None and listing(desk) == {} and desk.said()[:2] == ["换图", "换图"]
+
+
+def test_picture_changed_or_gone_meanwhile(desk):
+    swap(desk, b"mine")
+    desk.hub.push({PIC: b"theirs"})
+    desk.box.run()
+    (job,) = desk.queue()
+    assert job["state"] == "clash"
+    seen = desk.client.get(f"/admin/publishing/{job['id']}").json()["seen"]
+    assert desk.client.post(f"/admin/publishing/{job['id']}/force", json={"seen": seen}).status_code == 200
+    desk.box.run()
+    assert desk.hub.file(PIC) == b"mine" and listing(desk)[PIC]["size"] == 4
+    swap(desk, None)
+    desk.hub.push({PIC: None})  # 电脑上先删了
+    desk.box.run()
+    (job,) = desk.queue()
+    seen = desk.client.get(f"/admin/publishing/{job['id']}").json()["seen"]
+    desk.client.post(f"/admin/publishing/{job['id']}/force", json={"seen": seen})
+    desk.box.run()
+    assert desk.queue() == [] and desk.said()[0] == "电脑上改的"
+
+
+def test_upgraded_copy_lists_files(desk):
+    """从 0.1.0 升上来：副本是全的，但还没记过文件名，同步一次就有，文章不重新下载。"""
+    with desk.site.session() as db:
+        db.get(Copy, "").sealed = desk.site.setting("publish_paths", "content/posts/*.md, content/pages/*.md, data/*.yml")
+        db.commit()
+    with pytest.raises(Refuse, match="还没从"):
+        listing(desk)
+    desk.hub.calls.clear()
+    desk.box.run()
+    assert PIC in listing(desk) and not [c for c in desk.hub.calls if "/blobs/" in c]
+
+
+def test_others_can_read_the_same_repo(desk):
+    door = desk.kit.service("github")
+    assert (door.repo, door.branch, door.api) == (desk.site.stored["publish_repo"], desk.site.stored["publish_branch"], desk.hub.api)
+    assert door.token() == "ghs_fake"
+    assert door.call("GET", f"/git/commits/{desk.hub.refs[door.branch]}")["tree"]
+    with pytest.raises(Trouble) as e:
+        door.call("GET", "/releases?per_page=10")
+    assert e.value.status == 404
+    desk.site.stored["publish_app"] = ""  # 改了马上算数
+    with pytest.raises(Trouble, match="都填上"):
+        door.token()

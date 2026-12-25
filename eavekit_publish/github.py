@@ -5,6 +5,7 @@ import json
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parseaddr
 from urllib.parse import quote
 
@@ -21,6 +22,9 @@ class Trouble(Exception):
 
 
 SAYS = {401: "GitHub 不认这个 App 的密钥", 403: "GitHub 不让做这件事，看看 App 的权限和仓库的分支保护", 404: "找不到仓库或分支，看看 App 装上了没有", 429: "GitHub 说请求太多了"}
+
+
+AT_ONCE = 6  # 几个一起读
 
 
 def blob_id(content: bytes) -> str:
@@ -79,15 +83,20 @@ class GitHub:
     def head(self) -> str:
         return self._repo("GET", f"/git/ref/heads/{quote(self.branch)}")["object"]["sha"]
 
-    def files(self, commit: str) -> dict[str, str]:
-        """这一版里所有文件的位置和内容编号。"""
+    def files(self, commit: str) -> dict[str, tuple[str, int]]:
+        """这一版里所有文件的位置，和内容的编号、大小。"""
         got = self._repo("GET", f"/git/trees/{commit}?recursive=1")
         if got.get("truncated"):
             raise Trouble("仓库文件太多，GitHub 没有列全")
-        return {f["path"]: f["sha"] for f in got["tree"] if f["type"] == "blob"}
+        return {f["path"]: (f["sha"], f.get("size", 0)) for f in got["tree"] if f["type"] == "blob"}
 
     def blob(self, sha: str) -> bytes:
         return base64.b64decode(self._repo("GET", f"/git/blobs/{sha}")["content"])
+
+    def blobs(self, shas: set[str]) -> dict[str, bytes]:
+        """几个一起取，第一次要读整个网站时快很多。"""
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            return dict(zip(shas, pool.map(self.blob, shas), strict=True))
 
     def landed(self, commit: str, head: str) -> bool:
         """这个提交在不在分支上。"""
@@ -98,12 +107,21 @@ class GitHub:
                 return False
             raise
 
+    def call(self, method: str, path: str, body: dict | None = None) -> dict | list:
+        """给别的插件用的。"""
+        return self._repo(method, path, body)
+
+    def token(self) -> str:
+        """至少还能用 5 分钟。"""
+        return self._token()
+
     # ---------- 写 ----------
-    def commit(self, parent: str, files: dict[str, bytes], message: str) -> str:
-        """做好一个提交，但还没放到分支上，这时候网站看不到。"""
+    def commit(self, parent: str, files: dict[str, bytes | None], message: str) -> str:
+        """做好一个提交，但还没放到分支上，这时候网站看不到。内容是 None 的删掉。"""
         base = self._repo("GET", f"/git/commits/{parent}")["tree"]["sha"]
-        blobs = {path: self._repo("POST", "/git/blobs", {"content": base64.b64encode(content).decode(), "encoding": "base64"})["sha"] for path, content in files.items()}
-        tree = [{"path": path, "mode": "100644", "type": "blob", "sha": sha} for path, sha in blobs.items()]
+        blobs = {path: self._repo("POST", "/git/blobs", {"content": base64.b64encode(content).decode(), "encoding": "base64"})["sha"]
+                 for path, content in files.items() if content is not None}
+        tree = [{"path": path, "mode": "100644", "type": "blob", "sha": blobs.get(path)} for path in files]
         tree = self._repo("POST", "/git/trees", {"base_tree": base, "tree": tree})["sha"]
         return self._repo("POST", "/git/commits", {"message": message, "tree": tree, "parents": [parent], **self.author})["sha"]
 

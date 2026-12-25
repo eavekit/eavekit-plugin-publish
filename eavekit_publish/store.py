@@ -37,6 +37,25 @@ class Job(Base):
     tries: Mapped[int] = mapped_column(default=0)
     after: Mapped[int] = mapped_column(default=0)
     created: Mapped[int] = mapped_column(default=now_ms)
+    at: Mapped[int | None]  # 定好什么时候发，空着就是马上
+
+
+class File(Base):
+    """仓库里有哪些文件，只有名字和大小"""
+    __tablename__ = "publish_files"
+    path: Mapped[str] = mapped_column(String(500), primary_key=True)
+    blob: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int]
+
+
+class Sent(Base):
+    """发出去的记录，只留最近的"""
+    __tablename__ = "publish_sent"
+    id: Mapped[int] = mapped_column(Number, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(300))
+    post: Mapped[str] = mapped_column(String(80), default="")
+    commit: Mapped[str] = mapped_column(String(64))
+    at: Mapped[int] = mapped_column(default=now_ms)
 
 
 class JobFile(Base):
@@ -45,5 +64,5 @@ class JobFile(Base):
     id: Mapped[int] = mapped_column(Number, primary_key=True, autoincrement=True)
     job_id: Mapped[int] = mapped_column(Number, ForeignKey("writing_jobs.id", ondelete="CASCADE"), index=True)
     path: Mapped[str] = mapped_column(String(500))
-    base: Mapped[str | None] = mapped_column(String(16))  # 从哪一版改起，图片不用管所以为空
-    sealed: Mapped[str] = mapped_column(Text)
+    base: Mapped[str | None] = mapped_column(String(16))  # 从哪一版改起，新图片不用管所以为空
+    sealed: Mapped[str] = mapped_column(Text)  # 空的是要删掉这个文件
