@@ -38,7 +38,7 @@ def short(blob: str) -> str:
 def clock(at: int | None) -> int | None:
     """定的时间行不行。"""
     if at is not None and not now_ms() < at <= now_ms() + YEAR:
-        raise Refuse("时间要定在以后，一年以内", 422)
+        raise Refuse("发布时间须在一年以内的未来时间", 422)
     return at
 
 
@@ -49,17 +49,17 @@ def words(content: bytes | None) -> str:
 
 class NotReady(Refuse):
     def __init__(self):
-        super().__init__("还没从 GitHub 读到文章，过一分钟再来", 503)
+        super().__init__("正在从 GitHub 读取文章，请 1 分钟后重试", 503)
 
 
 class Changed(Refuse):
     def __init__(self):
-        super().__init__("这份内容在别处改过了，先看看新的再存", 409)
+        super().__init__("内容已在别处更新，请查看最新内容后再保存", 409)
 
 
 class Broken(Refuse):
     def __init__(self):
-        super().__init__("存着的内容解不开，撤掉它再重新发布", 500)
+        super().__init__("待发布内容无法解密，请取消后重新发布", 500)
 
 
 class Door:
@@ -144,7 +144,7 @@ class Outbox:
         now = tuple(self.set(k) for k in ("repo", "branch", "app", "key", "api", "author"))
         if self._hub[0] != now:
             if not all(now[:4]):
-                raise Trouble("仓库、分支、App 编号和私钥要都填上")
+                raise Trouble("请填写仓库、分支、App ID 和私钥")
             self._hub = now, GitHub(*now)
         return self._hub[1]
 
@@ -286,7 +286,7 @@ class Outbox:
     def check(self) -> dict:
         """现在就连一次仓库。不写东西，也不看能不能写。"""
         if not self.on:
-            raise Refuse("先填好网站仓库", 422)
+            raise Refuse("请先填写网站仓库", 422)
         try:
             head = self.github.head()
             count = sum(map(self._mine, self.github.files(head)))
@@ -359,9 +359,9 @@ class Outbox:
         db.execute(delete(Job).where(Job.id == jid))
 
     def troubles(self, db: Session) -> dict[str, str]:
-        found = {"publish read": f"读不到网站仓库：{self.why}"} if self.unread >= MANY else {}
+        found = {"publish read": f"无法读取网站仓库：{self.why}"} if self.unread >= MANY else {}
         stuck = select(Job).where((Job.state == "clash") | (Job.tries >= MANY))
-        return found | {f"publish {j.id}": f"“{j.title}”没发出去：{j.error}" for j in db.scalars(stuck)}
+        return found | {f"publish {j.id}": f"“{j.title}”发布失败：{j.error}" for j in db.scalars(stuck)}
 
     # ---------- 后台每分钟做的 ----------
     def run(self, wait: bool = False) -> None:
@@ -377,7 +377,7 @@ class Outbox:
             try:
                 self._send(job)
             except Broken:
-                self._mark(job, error="存着的内容解不开，撤掉它再重新发布")
+                self._mark(job, error="待发布内容无法解密，请取消后重新发布")
             except Trouble as e:
                 log.warning("没发到 GitHub，第 %s 次：%s", job.tries, e)
                 self._mark(job, error=str(e))
@@ -427,7 +427,7 @@ class Outbox:
             except NotReady:  # 副本坏了，重取一遍再比
                 continue
             if not same:
-                return self._mark(job, state="clash", error="仓库里的也改过了")
+                return self._mark(job, state="clash", error="与仓库中的更改冲突")
             files = {path: content for path, _, content in rows if content is not None or path in there}
             if not files:  # 要删的都已经不在了
                 job.commit = head

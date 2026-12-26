@@ -2,7 +2,7 @@
 
 # 发布
 
-点了发布，它替你提交到 GitHub。断线了接着送，不会丢，也不会发两遍。
+将发布的内容提交到 GitHub，失败时自动重试。重试不会丢失内容，也不会重复提交。
 
 ## 做什么
 
@@ -76,18 +76,18 @@ kit = Kit(Site(), [Writing(), Publish()])
 | 键 | 名字 | 默认 | 说明 |
 |---|---|---|---|
 | `publish_repo` | 网站仓库 | 空 | 写成 `名字/仓库`，空着就不发 |
-| `publish_branch` | 提交到哪个分支 | 空 | 必须写明 |
-| `publish_app` | GitHub App 的编号 | 空 | |
-| `publish_key` | GitHub App 的私钥 | 空 | 站点要当成秘密保存，不要显示出来 |
-| `publish_author` | 提交的作者 | 空 | 写成 `名字 <邮箱>`，空着就是 App 自己 |
-| `publish_paths` | 要读哪些文件 | `content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*` | 逗号隔开，星号不跨文件夹，要包含写作用到的。最后一样是收款码这类表单里的图，换之前要对照旧的 |
-| `publish_api` | GitHub 的接口地址 | `https://api.github.com` | 一般不用改 |
+| `publish_branch` | 提交分支 | 空 | 必填 |
+| `publish_app` | GitHub App ID | 空 | |
+| `publish_key` | GitHub App 的私钥 | 空 | 加密保存，不会显示 |
+| `publish_author` | 提交作者 | 空 | 格式为 `名称 <邮箱>`；留空则使用 GitHub App |
+| `publish_paths` | 读取的文件 | `content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*` | 多个用逗号分隔，星号不匹配子文件夹，要包含写作用到的。最后一样是收款码这类表单里的图，换之前要对照旧的 |
+| `publish_api` | GitHub 的接口地址 | `https://api.github.com` | 通常无需修改 |
 
 ## 权限
 
 | 键 | 能做什么 | 建议给谁 |
 |---|---|---|
-| `publish:manage` | 看和处理发布队列 | 站长 |
+| `publish:manage` | 管理发布队列 | 站长 |
 
 ## 接口
 
@@ -119,6 +119,12 @@ kit = Kit(Site(), [Writing(), Publish()])
 没发出去的留在表里，重新装上会接着发。不再要了，先等队列发完，再删这五张表，仓库里的文章不受影响。
 
 ## 升级记录
+
+### 0.2.9
+
+后台的按钮、提示、报错和设置名换成软件里通行的说法，例如“看差别”改成“查看差异”。设置的键、存着的值和接口都没有变，不用重新填。
+
+最低要求没有变，没有升级步骤，能直接退回 0.2.8。
 
 ### 0.2.8
 

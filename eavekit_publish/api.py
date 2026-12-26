@@ -26,7 +26,7 @@ def build(kit, outbox: Outbox) -> APIRouter:
 
     def found(ok) -> None:
         if not ok:
-            raise Refuse("正在发或者已经发完了，刷新看看", 409)
+            raise Refuse("正在发布或已发布，请刷新", 409)
 
     @api.get("/admin/publishing")
     def publishing(me: Me, db: Db):

@@ -21,7 +21,7 @@ class Trouble(Exception):
         self.status = status
 
 
-SAYS = {401: "GitHub 不认这个 App 的密钥", 403: "GitHub 不让做这件事，看看 App 的权限和仓库的分支保护", 404: "找不到仓库或分支，看看 App 装上了没有", 429: "GitHub 说请求太多了"}
+SAYS = {401: "GitHub App 密钥无效", 403: "GitHub 拒绝了此操作，请检查 App 权限和分支保护规则", 404: "找不到仓库或分支，请检查是否已安装 GitHub App", 429: "GitHub 请求过于频繁"}
 
 
 AT_ONCE = 6  # 几个一起读
@@ -42,7 +42,7 @@ class GitHub:
         try:
             self.key = serialization.load_pem_private_key(key.strip().encode(), None)
         except (ValueError, TypeError):  # 带密码的抛 TypeError
-            raise Trouble("GitHub App 的私钥读不了") from None
+            raise Trouble("GitHub App 私钥无法读取") from None
         if not isinstance(self.key, rsa.RSAPrivateKey):
             raise Trouble("GitHub App 的私钥要是 RSA 的")
         name, mail = parseaddr(author)
@@ -63,7 +63,7 @@ class GitHub:
                 self._kept.clear()
             raise Trouble(SAYS.get(e.code, f"GitHub 回了 {e.code}"), e.code) from None
         except (OSError, ValueError) as e:  # 连不上、超时、回到一半断了
-            raise Trouble("连不上 GitHub") from e
+            raise Trouble("无法连接 GitHub") from e
 
     def _token(self, may: str = "write") -> str:
         kept, until = self._kept.get(may, ("", 0))
@@ -88,7 +88,7 @@ class GitHub:
         """这一版里所有文件的位置，和内容的编号、大小。"""
         got = self._repo("GET", f"/git/trees/{commit}?recursive=1")
         if got.get("truncated"):
-            raise Trouble("仓库文件太多，GitHub 没有列全")
+            raise Trouble("仓库文件过多，GitHub 未返回完整列表")
         return {f["path"]: (f["sha"], f.get("size", 0)) for f in got["tree"] if f["type"] == "blob"}
 
     def blob(self, sha: str) -> bytes:
