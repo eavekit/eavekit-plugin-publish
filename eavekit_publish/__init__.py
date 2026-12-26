@@ -12,22 +12,22 @@ class Publish(Plugin):
     title = "发布"
     tags = ("内容", "网站")
     protocol = "0.1"
-    version = "0.2.8"
+    version = "0.2.9"
     project = "eavekit/eavekit-plugin-publish"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     needs = ("vault",)
     provides = ("content", "github")
     metadata = Base.metadata
     sealed = (("writing_copy", "sealed", "publish.file"), ("writing_job_files", "sealed", "publish.file"))  # writing_copy 里 path 是空的那一行存的是管哪些文件，没有加密
-    permissions = (Permission("publish:manage", "看和处理发布队列", "写作"),)
+    permissions = (Permission("publish:manage", "管理发布队列", "写作"),)
     settings = (
-        Setting("publish_repo", "网站仓库", "", "写成 名字/仓库，空着就不发", careful=True),
-        Setting("publish_branch", "提交到哪个分支", "", "必须写明", careful=True),
-        Setting("publish_app", "GitHub App 的编号", "", careful=True),
-        Setting("publish_key", "GitHub App 的私钥", "", "站点要当成秘密保存，不要显示出来", secret=True, careful=True),
-        Setting("publish_author", "提交的作者", "", "写成 名字 <邮箱>，空着就是 App 自己"),
-        Setting("publish_paths", "要读哪些文件", "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*", "逗号隔开，星号不跨文件夹"),
-        Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "一般不用改", careful=True),
+        Setting("publish_repo", "网站仓库", "", "格式为“所有者/仓库”；留空则不发布", careful=True),
+        Setting("publish_branch", "提交分支", "", "必填", careful=True),
+        Setting("publish_app", "GitHub App ID", "", careful=True),
+        Setting("publish_key", "GitHub App 的私钥", "", "加密保存，不会显示", secret=True, careful=True),
+        Setting("publish_author", "提交作者", "", "格式为“名称 <邮箱>”；留空则使用 GitHub App"),
+        Setting("publish_paths", "读取的文件", "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*", "多个用逗号分隔，星号不匹配子文件夹"),
+        Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "通常无需修改", careful=True),
     )
     tasks = (Task("发布到 GitHub", "send", 1),)
     emits = ("publish.returned", "publish.queued")

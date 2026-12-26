@@ -81,7 +81,7 @@ def desk(fresh):
 def test_not_ready_until_first_read(fresh):
     fresh.hub.down = True
     fresh.box.run()
-    with pytest.raises(Refuse, match="还没从 GitHub 读到"):
+    with pytest.raises(Refuse, match="正在从 GitHub 读取"):
         fresh.read()
     fresh.hub.down = False
     fresh.box.run()
@@ -158,7 +158,7 @@ def test_offline_keeps_working_and_retries(desk):
     desk.write("一", message="一")
     desk.box.run()
     job = desk.queue()[0]
-    assert job["state"] == "wait" and job["error"] == "连不上 GitHub"
+    assert job["state"] == "wait" and job["error"] == "无法连接 GitHub"
     desk.write("二", message="二")  # 断着网接着改、接着发
     desk.hub.down = False
     desk.box.run()  # 第一件还没到再试的时间，后面同一个文件的不能抢到前面
@@ -199,7 +199,7 @@ def test_same_file_changed_then_overwrite(desk):
     assert "电脑上改的" in desk.hub.file(POST).decode()  # 不会自己覆盖
     with desk.site.session() as db:
         found = dict(desk.kit.slot("monitor.checks", db))["publish"]
-    assert "仓库里的也改过了" in next(iter(found.values()))
+    assert "与仓库中的更改冲突" in next(iter(found.values()))
     got = desk.client.get(url).json()
     assert ["d", "电脑上改的"] in got["parts"][0]["lines"]
     assert desk.client.post(f"{url}/force", json={"seen": "旧的"}).status_code == 409
@@ -220,9 +220,9 @@ def test_drop_tells_the_writer(desk):
 
 
 def test_old_version_is_refused(desk):
-    with pytest.raises(Refuse, match="别处改过"):
+    with pytest.raises(Refuse, match="在别处更新"):
         desk.write("x", expect="旧的")
-    with pytest.raises(Refuse, match="别处改过"):
+    with pytest.raises(Refuse, match="在别处更新"):
         desk.write("x", expect="")  # 以为是新文件，其实有了
 
 
@@ -263,7 +263,7 @@ def test_settings_half_filled(desk):
     desk.site.stored["publish_branch"] = ""
     desk.write("等着")
     desk.box.run()
-    assert "都填上" in desk.queue()[0]["error"]
+    assert "请填写" in desk.queue()[0]["error"]
     desk.site.stored["publish_branch"] = desk.hub.settings()["publish_branch"]  # 填好马上能用，不用重启
     desk.later()
     assert desk.queue() == []
@@ -317,9 +317,9 @@ def test_check_the_connection(desk):
     check = lambda: desk.client.post("/admin/publishing/check")
     assert check().json() == {"head": desk.hub.refs[desk.hub.settings()["publish_branch"]], "files": 2}
     desk.hub.down = True
-    assert check().status_code == 502 and check().json()["detail"] == "连不上 GitHub"
+    assert check().status_code == 502 and check().json()["detail"] == "无法连接 GitHub"
     desk.site.stored["publish_branch"] = ""
-    assert "都填上" in check().json()["detail"]
+    assert "请填写" in check().json()["detail"]
     desk.site.stored["publish_repo"] = ""
     assert check().status_code == 422
 
@@ -425,7 +425,7 @@ def test_upgraded_copy_lists_files(desk):
     with desk.site.session() as db:
         db.get(Copy, "").sealed = desk.site.setting("publish_paths", "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*")
         db.commit()
-    with pytest.raises(Refuse, match="还没从"):
+    with pytest.raises(Refuse, match="正在从"):
         listing(desk)
     desk.hub.calls.clear()
     desk.box.run()
@@ -444,5 +444,5 @@ def test_others_can_read_the_same_repo(desk):
         door.call("GET", "/releases?per_page=10")
     assert e.value.status == 404
     desk.site.stored["publish_app"] = ""  # 改了马上算数
-    with pytest.raises(Trouble, match="都填上"):
+    with pytest.raises(Trouble, match="请填写"):
         door.token()

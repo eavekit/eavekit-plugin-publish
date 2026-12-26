@@ -1,7 +1,7 @@
 [project]
 name = "eavekit-publish"
-version = "0.2.8+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
-description = "点了发布，替你提交到 GitHub，断线了接着送"
+version = "0.2.9+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+description = "将发布的内容提交到 GitHub，失败时自动重试"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
