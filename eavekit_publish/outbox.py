@@ -11,8 +11,8 @@ from collections.abc import Generator, Iterable
 from contextlib import contextmanager, suppress
 from hashlib import sha256
 
-from eavekit import Refuse
-from sqlalchemy import bindparam, delete, func, insert, select, update
+from eavekit import Refuse, sql
+from sqlalchemy import bindparam, delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from .github import GitHub, Trouble, blob_id
@@ -251,8 +251,7 @@ class Outbox:
 
     def write(self, db: Session, files: dict[str, bytes | None], expect: dict[str, str], message: str, post: str = "", at: int | None = None) -> None:
         """排一个提交。内容是 None 就删掉这个文件，at 是定好什么时候发。"""
-        if db.get_bind().dialect.name == "postgresql":  # 排着队写，编号的先后才等于提交的先后
-            db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended("writing outbox", 0))))
+        sql.lock(db, "writing outbox")  # 排着队写，编号的先后才等于提交的先后
         for path, old in expect.items():
             if self._latest(db, path, old) != old:
                 raise Changed

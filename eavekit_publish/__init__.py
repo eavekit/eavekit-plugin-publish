@@ -12,7 +12,7 @@ class Publish(Plugin):
     title = "发布"
     tags = ("内容", "网站")
     protocol = "0.1"
-    version = "0.2.7"
+    version = "0.2.8"
     project = "eavekit/eavekit-plugin-publish"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     needs = ("vault",)

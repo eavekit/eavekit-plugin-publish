@@ -31,7 +31,7 @@ kit = Kit(Site(), [Writing(), Publish()])
 
 页面用现成的：`import publish from 'eavekit-publish-web/page.js'`，把 `publish(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。
 
-要协议 0.1，SQLite 或 PostgreSQL 都行，不用参数。
+要协议 0.1，SQLite、PostgreSQL、MySQL、MariaDB 都行，不用参数。
 
 `publish_repo` 空着就是关掉，写作改用本机文件夹。换仓库之前先等队列发完，不然排着的会发到新仓库去。
 
@@ -119,6 +119,12 @@ kit = Kit(Site(), [Writing(), Publish()])
 没发出去的留在表里，重新装上会接着发。不再要了，先等队列发完，再删这五张表，仓库里的文章不受影响。
 
 ## 升级记录
+
+### 0.2.8
+
+MySQL、MariaDB 也能用了，在那上面提交也排着队写，先后不会乱。别的没有变。
+
+要框架 0.1.25。没有升级步骤，能直接退回 0.2.7。
 
 ### 0.2.7
 
