@@ -44,7 +44,7 @@ class GitHub:
         except (ValueError, TypeError):  # 带密码的抛 TypeError
             raise Trouble("GitHub App 私钥无法读取") from None
         if not isinstance(self.key, rsa.RSAPrivateKey):
-            raise Trouble("GitHub App 的私钥要是 RSA 的")
+            raise Trouble("GitHub App 私钥格式错误，应为 RSA 私钥")
         name, mail = parseaddr(author)
         self.author = {"author": {"name": name, "email": mail}} if name and mail else {}
         self._kept: dict[str, tuple[str, float]] = {}  # 能写的和只能读的各一个：{权限: (令牌, 到什么时候)}
@@ -61,7 +61,7 @@ class GitHub:
             e.close()
             if e.code == 401:
                 self._kept.clear()
-            raise Trouble(SAYS.get(e.code, f"GitHub 回了 {e.code}"), e.code) from None
+            raise Trouble(SAYS.get(e.code, f"GitHub 返回错误 {e.code}"), e.code) from None
         except (OSError, ValueError) as e:  # 连不上、超时、回到一半断了
             raise Trouble("无法连接 GitHub") from e
 

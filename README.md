@@ -90,7 +90,7 @@ import publish from 'eavekit-publish-web/page.js'
 | `publish_repo` | 网站仓库 | 空 | 格式为 `名称/仓库`，留空则不发布 |
 | `publish_branch` | 提交分支 | 空 | 必填 |
 | `publish_app` | GitHub App ID | 空 | |
-| `publish_key` | GitHub App 的私钥 | 空 | 加密保存，不会显示 |
+| `publish_key` | GitHub App 私钥 | 空 | 加密保存 |
 | `publish_author` | 提交作者 | 空 | 格式为 `名称 <邮箱>`；留空则使用 GitHub App |
 | `publish_paths` | 读取的文件 | `content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*` | 多个用逗号分隔，星号不匹配子文件夹，需要包含写作用到的文件。最后一项为收款码等表单中的图片，更换前需要与旧图对照 |
 | `publish_api` | GitHub 的接口地址 | `https://api.github.com` | 通常无需修改 |
@@ -132,7 +132,7 @@ import publish from 'eavekit-publish-web/page.js'
 
 ## 升级记录
 
-### 0.2.9
+### 0.2.10
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
