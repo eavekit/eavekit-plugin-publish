@@ -22,9 +22,9 @@ export const createPage = host => {
     view: k => {
       const { look: seen, sent } = k.s
       return [
-        h('div', { class: 'acts' }, k.act('测试连接', async () => { const got = await queue.check(); k.say(`连接成功，最新提交 ${got.head.slice(0, 7)}，可读取 ${got.files} 个文件`) })),
+        h('div', { class: 'acts' }, k.main('测试连接', async () => { const got = await queue.check(); k.say(`连接成功，最新提交 ${got.head.slice(0, 7)}，可读取 ${got.files} 个文件`) })),
         h('h3', '待发布'),
-        queue.s.items.length ? h('ul', queue.s.items.map(j => k.row(j.id, j.title, state(j), acts(k, j)))) : k.none('没有待发布的内容'),
+        queue.s.items.length ? h('ul', queue.s.items.map(j => k.row(j.id, j.title, state(j), acts(k, j)))) : k.none('暂无待发布的内容'),
         seen && queue.s.items.some(j => j.id === seen.id) && h('section', { 'aria-label': `${seen.title}的差异` }, [
           h('h3', `${seen.title}：与仓库当前内容的差异`), changes(seen.parts),
           h('div', { class: 'acts' }, [seen.clash && k.sure('force', '覆盖仓库内容', '仓库中标红的行将被删除', '覆盖', async () => { await queue.force(seen.id, { seen: seen.seen }); k.s.look = null; k.say('正在发布') }), k.button('收起', () => { k.s.look = null })])
@@ -35,4 +35,4 @@ export const createPage = host => {
   })
 }
 
-export default host => publishPlugin({ blocks: [{ id: 'all', path: '/publishing', title: '发布', component: createPage(host), fits: ['page'] }] })
+export default host => publishPlugin({ blocks: [{ id: 'all', path: '/publishing', title: '发布', component: createPage(host), perm: 'publish:manage', fits: ['page'] }] })

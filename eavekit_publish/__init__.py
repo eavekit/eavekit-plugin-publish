@@ -12,7 +12,7 @@ class Publish(Plugin):
     title = "发布"
     tags = ("内容", "网站")
     protocol = "0.1"
-    version = "0.2.9"
+    version = "0.2.10"
     project = "eavekit/eavekit-plugin-publish"
     depends = ("eavekit/eavekit-plugin-safety >=0.1,<0.2",)
     needs = ("vault",)
@@ -24,7 +24,7 @@ class Publish(Plugin):
         Setting("publish_repo", "网站仓库", "", "格式为“所有者/仓库”；留空则不发布", careful=True),
         Setting("publish_branch", "提交分支", "", "必填", careful=True),
         Setting("publish_app", "GitHub App ID", "", careful=True),
-        Setting("publish_key", "GitHub App 的私钥", "", "加密保存，不会显示", secret=True, careful=True),
+        Setting("publish_key", "GitHub App 私钥", "", "加密保存", secret=True, careful=True),
         Setting("publish_author", "提交作者", "", "格式为“名称 <邮箱>”；留空则使用 GitHub App"),
         Setting("publish_paths", "读取的文件", "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*", "多个用逗号分隔，星号不匹配子文件夹"),
         Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "通常无需修改", careful=True),
