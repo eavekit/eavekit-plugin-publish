@@ -1,12 +1,13 @@
 from typing import Annotated, Any
 
-from eavekit import Refuse
+from eavekit import Refuse, i18n
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from .diff import diff
 from .outbox import Outbox
+from .text import T
 
 
 class Seen(BaseModel):
@@ -26,17 +27,17 @@ def build(kit, outbox: Outbox) -> APIRouter:
 
     def found(ok) -> None:
         if not ok:
-            raise Refuse("正在发布或已发布，请刷新", 409)
+            raise Refuse(T("gone"), 409)
 
     @api.get("/admin/publishing")
     def publishing(me: Me, db: Db):
         """还没发出去的"""
-        return {"items": outbox.waiting(db)}
+        return {"items": i18n.local(outbox.waiting(db))}
 
     @api.get("/admin/publishing/sent")
     def sent(me: Me, db: Db):
         """最近发出去的 50 条"""
-        return {"items": outbox.sent(db)}
+        return {"items": i18n.local(outbox.sent(db))}
 
     @api.post("/admin/publishing/check")
     def check(me: Me, db: Db):
@@ -49,7 +50,7 @@ def build(kit, outbox: Outbox) -> APIRouter:
         """和仓库里现在的差别"""
         parts, seen = outbox.compare(db, jid)
         found(parts)
-        return {"seen": seen, "parts": [{"path": path, "lines": diff(old, new)} for path, old, new in parts]}
+        return {"seen": seen, "parts": [{"path": path, "lines": diff(old, new)} for path, old, new in i18n.local(parts)]}
 
     @api.post("/admin/publishing/{jid}/again")
     def try_again(jid: int, me: Me, db: Db):

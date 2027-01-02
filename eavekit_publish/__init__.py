@@ -5,6 +5,7 @@ from eavekit import Permission, Plugin, Setting, Task
 from .api import build
 from .outbox import Door, Outbox
 from .store import Base
+from .text import T
 
 
 class Publish(Plugin):
@@ -19,17 +20,17 @@ class Publish(Plugin):
     provides = ("content", "github")
     metadata = Base.metadata
     sealed = (("writing_copy", "sealed", "publish.file"), ("writing_job_files", "sealed", "publish.file"))  # writing_copy 里 path 是空的那一行存的是管哪些文件，没有加密
-    permissions = (Permission("publish:manage", "管理发布队列", "写作"),)
+    permissions = (Permission("publish:manage", T("perm.manage"), T("group")),)
     settings = (
-        Setting("publish_repo", "网站仓库", "", "格式为“所有者/仓库”；留空则不发布", careful=True),
-        Setting("publish_branch", "提交分支", "", "必填", careful=True),
-        Setting("publish_app", "GitHub App ID", "", careful=True),
-        Setting("publish_key", "GitHub App 私钥", "", "加密保存", secret=True, careful=True),
-        Setting("publish_author", "提交作者", "", "格式为“名称 <邮箱>”；留空则使用 GitHub App"),
-        Setting("publish_paths", "读取的文件", "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*", "多个用逗号分隔，星号不匹配子文件夹"),
-        Setting("publish_api", "GitHub 的接口地址", "https://api.github.com", "通常无需修改", careful=True),
+        Setting("publish_repo", T("set.repo"), "", T("set.repo.help"), careful=True),
+        Setting("publish_branch", T("set.branch"), "", T("set.branch.help"), careful=True),
+        Setting("publish_app", T("set.app"), "", careful=True),
+        Setting("publish_key", T("set.key"), "", T("set.key.help"), secret=True, careful=True),
+        Setting("publish_author", T("set.author"), "", T("set.author.help")),
+        Setting("publish_paths", T("set.paths"), "content/posts/*.md, content/pages/*.md, data/*.yml, public/assets/image/posts/form/*", T("set.paths.help")),
+        Setting("publish_api", T("set.api"), "https://api.github.com", T("set.api.help"), careful=True),
     )
-    tasks = (Task("发布到 GitHub", "send", 1),)
+    tasks = (Task("发布到 GitHub", "send", 1, title=T("task.send")),)
     emits = ("publish.returned", "publish.queued")
     slots = {"monitor.checks": "troubles"}
     after = {"publish.queued": "wake"}

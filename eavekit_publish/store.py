@@ -30,10 +30,12 @@ class Job(Base):
     __table_args__ = {"sqlite_autoincrement": True}  # 编号不重复用，免得点到别的一件
     id: Mapped[int] = mapped_column(Number, primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(300))  # 也是提交信息
+    named: Mapped[str | None] = mapped_column(Text)  # title 的其他语言，{语言: 文字} 的 JSON。旧版不看，下面两处一样
     post: Mapped[str] = mapped_column(String(80), default="")
     state: Mapped[str] = mapped_column(String(10), default="wait")  # wait 在排，clash 仓库里的也改过了，等站长决定
     commit: Mapped[str] = mapped_column(String(64), default="")  # 做好的提交。断线后先查它在不在分支上，免得发两遍
     error: Mapped[str] = mapped_column(String(200), default="")
+    said: Mapped[str | None] = mapped_column(Text)  # error 的其他语言
     tries: Mapped[int] = mapped_column(default=0)
     after: Mapped[int] = mapped_column(default=0)
     created: Mapped[int] = mapped_column(default=now_ms)
@@ -53,6 +55,7 @@ class Sent(Base):
     __tablename__ = "publish_sent"
     id: Mapped[int] = mapped_column(Number, primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(300))
+    named: Mapped[str | None] = mapped_column(Text)
     post: Mapped[str] = mapped_column(String(80), default="")
     commit: Mapped[str] = mapped_column(String(64))
     at: Mapped[int] = mapped_column(default=now_ms)
