@@ -13,6 +13,7 @@ from sqlalchemy import select, update
 from eavekit_publish.github import Trouble
 from eavekit_publish.outbox import Changed, version
 from eavekit_publish.store import Copy, Job, JobFile, Sent, now_ms
+from eavekit_publish.text import T
 
 POST, LINKS, PIC = "content/posts/建站公告.md", "data/links.yml", "public/assets/p1/a.png"
 OPEN = "---\ntitle: 建站公告\n---\n正文\n".encode()
@@ -446,3 +447,25 @@ def test_others_can_read_the_same_repo(desk):
     desk.site.stored["publish_app"] = ""  # 改了马上算数
     with pytest.raises(Trouble, match="请填写"):
         door.token()
+
+
+def test_in_english(desk):
+    """报错、提交信息和差异里的文字能换成英文。库里和仓库里的还是中文。"""
+    desk.site.languages = ("zh-CN", "en")
+    en = {"accept-language": "en"}
+    desk.hub.down = True
+    desk.write("一", message=T("perm.manage"))
+    desk.later()
+    seen = [desk.client.get("/admin/publishing", headers={"accept-language": lang}).json()["items"][0] for lang in ("zh-CN", "en")]
+    assert [(j["title"], j["error"]) for j in seen] == [("管理发布队列", "无法连接 GitHub"), ("Manage the publishing queue", "Couldn't connect to GitHub")]
+    assert desk.client.post("/admin/publishing/check", headers=en).json()["detail"] == "Couldn't connect to GitHub"
+    with desk.site.session() as db:
+        db.execute(update(Job).values(tries=9))
+        db.commit()
+        assert [x.to("en") for x in desk.box.troubles(db).values()] == ["Couldn't publish “Manage the publishing queue”: Couldn't connect to GitHub"]
+    desk.hub.down = False
+    desk.later()
+    sent = desk.client.get("/admin/publishing/sent", headers=en).json()["items"]
+    assert sent[0]["title"] == "Manage the publishing queue" and desk.said() == ["管理发布队列", "开头"]
+    gone = desk.client.post("/admin/publishing/99/again", headers=en)
+    assert gone.json()["detail"] == "This is being published or already published. Refresh the page"

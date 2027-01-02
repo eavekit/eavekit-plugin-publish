@@ -12,6 +12,8 @@ from urllib.parse import quote
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from .text import T
+
 
 class Trouble(Exception):
     """没成。信息给站长看，不含令牌和地址。"""
@@ -21,7 +23,7 @@ class Trouble(Exception):
         self.status = status
 
 
-SAYS = {401: "GitHub App 密钥无效", 403: "GitHub 拒绝了此操作，请检查 App 权限和分支保护规则", 404: "找不到仓库或分支，请检查是否已安装 GitHub App", 429: "GitHub 请求过于频繁"}
+SAYS = {401: T("hub.401"), 403: T("hub.403"), 404: T("hub.404"), 429: T("hub.429")}
 
 
 AT_ONCE = 6  # 几个一起读
@@ -42,9 +44,9 @@ class GitHub:
         try:
             self.key = serialization.load_pem_private_key(key.strip().encode(), None)
         except (ValueError, TypeError):  # 带密码的抛 TypeError
-            raise Trouble("GitHub App 私钥无法读取") from None
+            raise Trouble(T("hub.unread")) from None
         if not isinstance(self.key, rsa.RSAPrivateKey):
-            raise Trouble("GitHub App 私钥格式错误，应为 RSA 私钥")
+            raise Trouble(T("hub.rsa"))
         name, mail = parseaddr(author)
         self.author = {"author": {"name": name, "email": mail}} if name and mail else {}
         self._kept: dict[str, tuple[str, float]] = {}  # 能写的和只能读的各一个：{权限: (令牌, 到什么时候)}
@@ -61,9 +63,9 @@ class GitHub:
             e.close()
             if e.code == 401:
                 self._kept.clear()
-            raise Trouble(SAYS.get(e.code, f"GitHub 返回错误 {e.code}"), e.code) from None
+            raise Trouble(SAYS.get(e.code, T("hub.code", code=e.code)), e.code) from None
         except (OSError, ValueError) as e:  # 连不上、超时、回到一半断了
-            raise Trouble("无法连接 GitHub") from e
+            raise Trouble(T("hub.offline")) from e
 
     def _token(self, may: str = "write") -> str:
         kept, until = self._kept.get(may, ("", 0))
@@ -88,7 +90,7 @@ class GitHub:
         """这一版里所有文件的位置，和内容的编号、大小。"""
         got = self._repo("GET", f"/git/trees/{commit}?recursive=1")
         if got.get("truncated"):
-            raise Trouble("仓库文件过多，GitHub 未返回完整列表")
+            raise Trouble(T("hub.many"))
         return {f["path"]: (f["sha"], f.get("size", 0)) for f in got["tree"] if f["type"] == "blob"}
 
     def blob(self, sha: str) -> bytes:

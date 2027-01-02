@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from .github import GitHub, Trouble, blob_id
 from .store import Copy, File, Job, JobFile, Sent, now_ms
+from .text import T, again, told
 
 log = logging.getLogger("eavekit.publish")
 RETRY = [1, 5, 30]  # 第几次没成，等几分钟再试；之后一直隔 30 分钟
@@ -38,8 +39,13 @@ def short(blob: str) -> str:
 def clock(at: int | None) -> int | None:
     """定的时间行不行。"""
     if at is not None and not now_ms() < at <= now_ms() + YEAR:
-        raise Refuse("发布时间须在一年以内的未来时间", 422)
+        raise Refuse(T("when"), 422)
     return at
+
+
+def why(text: str) -> dict:
+    """没发出去的原因：存的是中文，其他语言放在旁边。"""
+    return {"error": text[:200], "said": told(text)}
 
 
 def words(content: bytes | None) -> str:
@@ -49,17 +55,17 @@ def words(content: bytes | None) -> str:
 
 class NotReady(Refuse):
     def __init__(self):
-        super().__init__("正在从 GitHub 读取文章，请 1 分钟后重试", 503)
+        super().__init__(T("wait"), 503)
 
 
 class Changed(Refuse):
     def __init__(self):
-        super().__init__("内容已在别处更新，请查看最新内容后再保存", 409)
+        super().__init__(T("changed"), 409)
 
 
 class Broken(Refuse):
     def __init__(self):
-        super().__init__("待发布内容无法解密，请取消后重新发布", 500)
+        super().__init__(T("broken"), 500)
 
 
 class Door:
@@ -144,7 +150,7 @@ class Outbox:
         now = tuple(self.set(k) for k in ("repo", "branch", "app", "key", "api", "author"))
         if self._hub[0] != now:
             if not all(now[:4]):
-                raise Trouble("请填写仓库、分支、App ID 和私钥")
+                raise Trouble(T("unset"))
             self._hub = now, GitHub(*now)
         return self._hub[1]
 
@@ -200,7 +206,7 @@ class Outbox:
     @property
     def _scope(self) -> str:
         """按哪些位置读的，和副本里有什么。对不上就重读一遍，没变的不会再下载。"""
-        return f"{self.set('paths')}\n文件名"
+        return f"{self.set('paths')}\n文件名"  # i18n: 存下来的值
 
     # ---------- 给写作用的 ----------
     def all(self, db: Session, folder: str) -> dict[str, bytes]:
@@ -255,7 +261,7 @@ class Outbox:
         for path, old in expect.items():
             if self._latest(db, path, old) != old:
                 raise Changed
-        job = Job(title=message[:300], post=post, at=clock(at), after=at or 0)
+        job = Job(title=message[:300], named=told(message), post=post, at=clock(at), after=at or 0)
         db.add(job)
         db.flush()
         db.add_all(JobFile(job_id=job.id, path=path, base=expect.get(path), sealed="" if content is None else self._seal(content))
@@ -272,7 +278,7 @@ class Outbox:
         for j in db.scalars(select(Job).order_by(Job.id)):
             state = "going" if j.id == self.busy else "later" if j.state == "wait" and not j.tries and (j.at or 0) > now_ms() else j.state
             mine = paths.get(j.id, [])
-            out.append({"id": j.id, "title": j.title, "post": j.post, "state": state, "error": j.error, "after": j.after, "at": j.at,
+            out.append({"id": j.id, "title": again(j.title, j.named), "post": j.post, "state": state, "error": again(j.error, j.said), "after": j.after, "at": j.at,
                         "behind": max((last[p] for p in mine if p in last), default=None)})
             last |= dict.fromkeys(mine, j.id)
         return out
@@ -280,18 +286,18 @@ class Outbox:
     def sent(self, db: Session) -> list[dict]:
         """最近发出去的，新的在前。GitHub 上能点开看的带链接。"""
         web = f"https://github.com/{self.set('repo')}/commit/" if self.set("api").rstrip("/") == "https://api.github.com" else ""
-        return [{"id": s.id, "title": s.title, "post": s.post, "commit": s.commit, "at": s.at, "url": web and web + s.commit}
+        return [{"id": s.id, "title": again(s.title, s.named), "post": s.post, "commit": s.commit, "at": s.at, "url": web and web + s.commit}
                 for s in db.scalars(select(Sent).order_by(Sent.id.desc()).limit(50))]
 
     def check(self) -> dict:
         """现在就连一次仓库。不写东西，也不看能不能写。"""
         if not self.on:
-            raise Refuse("请先填写网站仓库", 422)
+            raise Refuse(T("norepo"), 422)
         try:
             head = self.github.head()
             count = sum(map(self._mine, self.github.files(head)))
         except Trouble as e:
-            raise Refuse(str(e), 502) from None
+            raise Refuse(e.args[0], 502) from None
         return {"head": head, "files": count}
 
     def _held(self, db: Session, jid: int) -> Job | None:
@@ -311,7 +317,7 @@ class Outbox:
         job = self._held(db, jid)
         if not job or job.state != "wait":
             return False
-        job.at, job.after, job.tries, job.error = clock(at), at or 0, 0, ""
+        job.at, job.after, job.tries, job.error, job.said = clock(at), at or 0, 0, "", None
         self.kit.after(db, "publish.queued")
         return True
 
@@ -323,7 +329,7 @@ class Outbox:
             new = self._open(f.sealed) if f.sealed else None
             if f.base.startswith(GIT):  # 图片，只说大小
                 size = db.scalar(select(File.size).where(File.path == f.path))
-                out.append((f.path, "" if size is None else f"{size} 字节", "" if new is None else f"{len(new)} 字节"))
+                out.append((f.path, "" if size is None else T("bytes", n=size), "" if new is None else T("bytes", n=len(new))))
             else:
                 out.append((f.path, words(self._now(db, f.path)), words(new)))
         return out, seen.hexdigest()[:16]
@@ -336,7 +342,7 @@ class Outbox:
             raise Changed
         for f in db.scalars(select(JobFile).where(JobFile.job_id == jid, JobFile.base.is_not(None))):
             f.base = self._there(db, f.path, f.base)
-        job.state, job.after, job.at, job.error = "wait", 0, None, ""
+        job.state, job.after, job.at, job.error, job.said = "wait", 0, None, "", None
         self.kit.after(db, "publish.queued")
         return True
 
@@ -359,9 +365,9 @@ class Outbox:
         db.execute(delete(Job).where(Job.id == jid))
 
     def troubles(self, db: Session) -> dict[str, str]:
-        found = {"publish read": f"无法读取网站仓库：{self.why}"} if self.unread >= MANY else {}
+        found = {"publish read": T("check.read", why=self.why)} if self.unread >= MANY else {}
         stuck = select(Job).where((Job.state == "clash") | (Job.tries >= MANY))
-        return found | {f"publish {j.id}": f"“{j.title}”发布失败：{j.error}" for j in db.scalars(stuck)}
+        return found | {f"publish {j.id}": T("check.job", title=again(j.title, j.named), why=again(j.error, j.said)) for j in db.scalars(stuck)}
 
     # ---------- 后台每分钟做的 ----------
     def run(self, wait: bool = False) -> None:
@@ -377,10 +383,10 @@ class Outbox:
             try:
                 self._send(job)
             except Broken:
-                self._mark(job, error="待发布内容无法解密，请取消后重新发布")
+                self._mark(job, **why(T("broken")))
             except Trouble as e:
                 log.warning("没发到 GitHub，第 %s 次：%s", job.tries, e)
-                self._mark(job, error=str(e))
+                self._mark(job, **why(e.args[0]))
             finally:
                 self.busy = 0
         if self.stopped:
@@ -389,7 +395,7 @@ class Outbox:
             self._sync(self.github.head())
             self.unread, self.why = 0, ""
         except Trouble as e:
-            self.unread, self.why = self.unread + 1, str(e)
+            self.unread, self.why = self.unread + 1, e.args[0]
             log.warning("没读到仓库：%s", e)
 
     def _take(self) -> Job | None:
@@ -427,7 +433,7 @@ class Outbox:
             except NotReady:  # 副本坏了，重取一遍再比
                 continue
             if not same:
-                return self._mark(job, state="clash", error="与仓库中的更改冲突")
+                return self._mark(job, state="clash", **why(T("clash")))
             files = {path: content for path, _, content in rows if content is not None or path in there}
             if not files:  # 要删的都已经不在了
                 job.commit = head
@@ -436,7 +442,7 @@ class Outbox:
             self._mark(job, commit=job.commit)
             if self.github.move(job.commit):
                 return self._done(job, files)
-        raise Trouble("仓库一直有新的提交进来")
+        raise Trouble(T("busy"))
 
     def _done(self, job: Job, files: dict[str, bytes | None] | None = None) -> None:
         with self._db() as db:
@@ -446,7 +452,7 @@ class Outbox:
                 db.execute(delete(Copy).where(Copy.path.in_(files.keys() - new.keys())))
                 self._keep(db, {path: content for path, content in new.items() if self._mine(path)}, job.commit)
             self._gone(db, job.id)
-            db.add(Sent(title=job.title, post=job.post, commit=job.commit))
+            db.add(Sent(title=job.title, named=job.named, post=job.post, commit=job.commit))
             db.flush()
             last = db.scalar(select(Sent.id).order_by(Sent.id.desc()).offset(KEEP).limit(1))
             db.execute(delete(Sent).where(Sent.id <= (last or 0)))
